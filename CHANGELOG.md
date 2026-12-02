@@ -1,4 +1,4 @@
-﻿## [1.8.3] - ???
+﻿## [1.8.3] - 2026-12-01
 
 ### Fixed
 - Fixed plain uGUI elements added via `GameObject > UI (Canvas) > ...` having a position of (0, 0) after the first layout pass (editor-only)
@@ -7,6 +7,10 @@
 - Fixed wrapped `Layout` breaking lines with an inner-spacing gap, instead of flush with the last child
 - Fixed `Layout` vertical pass running multiple times in some cases
 - @fabianboth - Fixed more cases of checking `UseMaxWidth` instead of `UseMinWidth`
+
+### Known Issues
+- Wrapping children inside of nested layouts fail to wrap in certain cases
+- Wrapping children inside of nested layouts are sometimes positioned incorrectly during the initial layout pass
 
 ## [1.8.2] - 2026-11-03
 
