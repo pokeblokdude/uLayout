@@ -1,4 +1,6 @@
-﻿## [1.8.3] - 2026-12-01
+﻿## [1.8.4] - ???
+
+## [1.8.3] - 2026-12-01
 
 ### Fixed
 - Fixed plain uGUI elements added via `GameObject > UI (Canvas) > ...` having a position of (0, 0) after the first layout pass (editor-only)
