@@ -1,4 +1,12 @@
-﻿## [1.8.4] - ???
+﻿## [2.0.0] - ???
+
+### Added
+- Added an explanation of the uGUI execution order to the README
+
+### Fixed
+
+### Changed
+- `LayoutText` now requires a `TextMeshProUGUI` rather than the abstract `TMP_Text`
 
 ## [1.8.3] - 2026-12-01
 

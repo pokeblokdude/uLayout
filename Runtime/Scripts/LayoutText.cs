@@ -11,19 +11,19 @@
     The above copyright notice and this permission notice shall be included in all
     copies or substantial portions of the Software.
 */
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace Poke.UI
 {
-    [RequireComponent(typeof(TMP_Text))]
+    [RequireComponent(typeof(TextMeshProUGUI))]
     // Inheriting from ILayoutSelfController is a workaround to receive layout events even when
     // there is no Layout parent. The alternative would be some sort of special deferred call
     // from TextDirty(), but this way is cleaner imo
     public class LayoutText : LayoutItem, ILayoutSelfController
     {
-        private TMP_Text _text;
+        private TextMeshProUGUI _text;
         private Vector2 _preferredSize;
 
         protected override bool FitOwnContent => true;
@@ -31,7 +31,7 @@ namespace Poke.UI
 
         protected override void Awake() {
             base.Awake();
-            _text = GetComponent<TMP_Text>();
+            _text = GetComponent<TextMeshProUGUI>();
         }
 
         protected override void OnEnable() {
