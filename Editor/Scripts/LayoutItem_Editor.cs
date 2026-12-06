@@ -79,6 +79,10 @@ namespace Poke.UI.Editor
             
             Toggle ignoreLayout = root.Q<Toggle>("IgnoreLayoutField");
             ignoreLayout.BindProperty(_ignoreLayout);
+            ignoreLayout.enabledSelf = _item.HasParent;
+            ignoreLayout.TrackSerializedObjectValue(serializedObject, obj => {
+                ignoreLayout.enabledSelf = (obj.targetObject as LayoutItem).HasParent;
+            });
 
             EnumField sizingX = root.Q<EnumField>("SizeModeX");
             sizingX.BindProperty(_sizingX);

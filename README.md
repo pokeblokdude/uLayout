@@ -1,8 +1,8 @@
 # <img width="748" height="215" alt="logo" src="https://github.com/user-attachments/assets/7a8f5a75-0348-46e5-93ee-1ab02c00c881" />
 
-**uLayout** is simple UI layout system designed as a drop-in replacement for Unity's `VerticalLayoutGroup` and `HorizontalLayoutGroup`, implementing a core subset of the *flexbox* spec from CSS. The system operates purely on `RectTransform`s, meaning full compatibility with native uGUI components like `Image`, `RectMask2D`, etc.
+**uLayout** is simple UI layout system designed as a drop-in replacement for Unity's `VerticalLayoutGroup` and `HorizontalLayoutGroup`, implementing a core subset of the *flexbox* spec from CSS. The system operates purely on `RectTransform`s, meaning full compatibility with native uGUI components like `Image`, `RectMask2D`, etc. It is *not* compatible, however, with uGUI's native layout/sizing components, such as `ContentSizeFitter`, `AspectRatioFitter`, or the aforementioned layout groups.
 
-It's designed with performance in mind&mdash;the system only triggers an update when resize events occur, and only the `Layout` objects which had a child resize are updated. The demo scene costs ~1.2ms in a standalone build on my machine (Core Ultra 7 265KF), most of which is TMP_Text updates.
+It's designed with performance in mind&mdash;the system only triggers an update when resize events occur, and only the `Layout` objects which had a child resize are updated. The demo scene costs ~1.0ms in a standalone build on my machine (Core Ultra 7 265KF), most of which is TextMeshPro updates.
 
 ---
 
@@ -29,7 +29,7 @@ If your object isn't a container, you can use the `LayoutItem` component, which 
 Further explanation and examples can be found in the sample scene at `Examples/LayoutDemo.unity`. If you've never used CSS flexbox before, I also recommend taking a look at [this guide](https://css-tricks.com/snippets/css/a-guide-to-flexbox/) that covers the basics with super helpful illustrations :)
 
 ### Text Support
-uLayout also supports TextMeshPro `TMP_Text` objects, using the `LayoutText` component. This also derives from `LayoutItem`, offering the same sizing options. This allows text objects to resize depending on contents and font size. Resizing text is fairly expensive, so you generally want to avoid resizing text as much as possible at runtime.
+uLayout also supports TextMeshPro `TextMeshProUGUI` objects, using the `LayoutText` component. This also derives from `LayoutItem`, offering the same sizing options. This allows text objects to resize depending on contents and font size. Resizing text is fairly expensive, so you generally want to avoid resizing text as much as possible at runtime.
 
 ---
 
@@ -65,7 +65,6 @@ uLayout also supports TextMeshPro `TMP_Text` objects, using the `LayoutText` com
   - `Alignment.Center`: Align content to the center of the cross axis
   - `Alignment.End`: Align content to the end of the cross axis
 - **Inner Spacing** (`float`): Sets the gap between children on the primary layout axis. Does nothing when `Justification` set to "**SpaceBetween**"
-- **Ignore Child Scale** (`bool`): Whether to ignore child RectTransform scale property when calculating fit size & layout
 - **Wrap** (`bool`): Whether to wrap overflowing children onto a new line
 - **Line Height** (`float`): The amount of space between lines when `Wrap` is set to true (otherwise does nothing)
 - **Align Items**
@@ -77,8 +76,26 @@ uLayout also supports TextMeshPro `TMP_Text` objects, using the `LayoutText` com
 
 ---
 
+## Working with uLayout
+uGUI components (`MonoBehavior` classes that implement `ICanvasElement`, `ILayoutElement`, `ILayoutController`, etc) are updated in a custom `Canvas` loop that runs after `LateUpdate`, but before the scene is rendered. The specific mechanics of this loop are mostly obscured, but the main thing to know is that it's split into two passes: layout and rendering.
+
+The execution order is:
+- uGUI calls `Canvas.preWillRenderCanvases`
+- **Layout Pass - this is where uLayout components are updated.**\
+The pass is split into horizontal and vertical, and the horizontal pass *always happens first.*
+  - uGUI calls `CalculateLayoutInputHorizontal()`, then `SetLayoutHorizontal()`, for all `ILayoutElement` objects
+  - uGUI then calls `CalculateLayoutInputVertical()`, followed by `SetLayoutVertical()`
+- uGUI calls `Canvas.willRenderCanvases`
+- Canvas Rendering - canvas elements are submitted for rendering
+
+This means that any values changed *after* `Canvas.preWillRenderCanvases` will not be reflected in the layout until the next frame.
+
+Likewise, this means that the final size or position of a layout item *cannot be known* until `Canvas.willRenderCanvases` at the earliest! This one is particularly annoying, especially when it comes to writing components that must rely on initial sizes/positions during `OnEnable`. The only reliable workaround is to do transform-reliant initialization *in* `Canvas.willRenderCanvases` (or use `Layout.OnLayoutChanged`, which is invoked at the end of `SetLayoutVertical`, when all sizes and child positions are known).
+
+---
+
 ## Contributing
 Contributions are welcome and greatly appreciated! Open a pull request and I'll do my best to review it in a timely manner.\
 For contributors:
 - **Please do not go through and alter existing code style and/or syntax.** This makes it needlessly difficult to parse your changes, and I will simply end up changing it back anyway.
-- Please do not submit pull requests with AI-generated code. If I suspect that you are using AI and/or don't understand the code you're submitting, I will not take your request seriously.
+- **Please do not submit AI-generated code.** If I suspect that you are using AI and/or don't understand the code you're submitting, I will not take your request seriously. Just do everyone a favor and make a fork if you can't live without it.

@@ -1,4 +1,21 @@
-﻿## [1.8.3] - 2026-12-01
+﻿## [2.0.0] - 2026-12-06
+
+uLayout is now in a state that I consider to be mostly feature-complete, with no major outstanding bugs (that I know of). I'll be taking a break from updates for the forseeable future, though I'm happy to keep fielding pull requests if anyone wants to add a new feature, or finds/fixes a bug!
+
+### Added
+- Added an explanation of the uGUI execution order to the README
+- Added tooltips for various uLayout component properties
+
+### Fixed
+- Fixed wrapped lines/columns not updating after a parent resize in certain cases
+- Fixed wrapped lines/columns being positioned incorrectly & overlapping in certain cases
+
+### Changed
+- `LayoutText` now requires a `TextMeshProUGUI` rather than the abstract `TMP_Text`
+- Generally cleaned up the `Layout` code to be easier to read & understand
+  - A growing `Layout` now explicitly runs its sizing pass *after* being grown (for each grow axis)
+
+## [1.8.3] - 2026-12-01
 
 ### Fixed
 - Fixed plain uGUI elements added via `GameObject > UI (Canvas) > ...` having a position of (0, 0) after the first layout pass (editor-only)
