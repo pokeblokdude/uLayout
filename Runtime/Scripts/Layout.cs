@@ -392,6 +392,7 @@ namespace Poke.UI
 
             c.ignore = c.rect == null || !c.gameObject.activeSelf || (c.li && c.li.IgnoreLayout);
             
+#if UNITY_EDITOR
             // set driven properties for non-LayoutItem children
             if(!c.li && c.rect && !c.ignore) {
                 _tracker.Add(
@@ -400,6 +401,7 @@ namespace Poke.UI
                     DrivenTransformProperties.AnchoredPosition | DrivenTransformProperties.Anchors
                 );
             }
+#endif
             
             c.margins = c.li ? c.li.Margins : default;
             c.size = c.rect ? c.rect.rect.size : Vector2.zero;

@@ -110,7 +110,6 @@ namespace Poke.UI
             }
         }
         public RectTransform Rect => _rect;
-        public DrivenTransformProperties TrackerProps => _trackerProps;
         #endregion
 
         public bool HasParent => _parent;
@@ -119,7 +118,6 @@ namespace Poke.UI
         protected virtual string LogPrefix => "LI";
         
         protected RectTransform _rect;
-        protected DrivenRectTransformTracker _tracker;
         protected Layout _parent;
         protected readonly Vector3[] _rectCorners = new Vector3[4];
 
@@ -129,6 +127,7 @@ namespace Poke.UI
         private bool _refreshedV;
         
 #if UNITY_EDITOR
+        protected DrivenRectTransformTracker _tracker;
         private DrivenTransformProperties _trackerProps;
 #endif
         
@@ -168,7 +167,9 @@ namespace Poke.UI
         protected override void Awake() {
             _rect = GetComponent<RectTransform>();
             _canvas = GetComponentInParent<Canvas>();
+#if UNITY_EDITOR
             _tracker = new DrivenRectTransformTracker();
+#endif
         }
 
         protected override void OnEnable() {
@@ -186,7 +187,9 @@ namespace Poke.UI
         }
 
         protected override void OnDisable() {
+#if UNITY_EDITOR
             _tracker.Clear();
+#endif
             Canvas.preWillRenderCanvases -= PreLayout;
             if(_parent) _parent.QueueCacheRefresh();
         }
