@@ -1,4 +1,6 @@
-﻿## [2.0.0] - ???
+﻿## [2.0.0] - 2026-12-06
+
+uLayout is now in a state that I consider to be mostly feature-complete, with no major outstanding bugs (that I know of). I'll be taking a break from updates for the forseeable future, though I'm happy to keep fielding pull requests if anyone wants to add a new feature, or finds/fixes a bug!
 
 ### Added
 - Added an explanation of the uGUI execution order to the README

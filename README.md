@@ -1,6 +1,6 @@
 # <img width="748" height="215" alt="logo" src="https://github.com/user-attachments/assets/7a8f5a75-0348-46e5-93ee-1ab02c00c881" />
 
-**uLayout** is simple UI layout system designed as a drop-in replacement for Unity's `VerticalLayoutGroup` and `HorizontalLayoutGroup`, implementing a core subset of the *flexbox* spec from CSS. The system operates purely on `RectTransform`s, meaning full compatibility with native uGUI components like `Image`, `RectMask2D`, etc.
+**uLayout** is simple UI layout system designed as a drop-in replacement for Unity's `VerticalLayoutGroup` and `HorizontalLayoutGroup`, implementing a core subset of the *flexbox* spec from CSS. The system operates purely on `RectTransform`s, meaning full compatibility with native uGUI components like `Image`, `RectMask2D`, etc. It is *not* compatible, however, with uGUI's native layout/sizing components, such as `ContentSizeFitter`, `AspectRatioFitter`, or the aforementioned layout groups.
 
 It's designed with performance in mind&mdash;the system only triggers an update when resize events occur, and only the `Layout` objects which had a child resize are updated. The demo scene costs ~1.2ms in a standalone build on my machine (Core Ultra 7 265KF), most of which is TextMeshPro updates.
 
@@ -90,7 +90,7 @@ The pass is split into horizontal and vertical, and the horizontal pass *always 
 
 This means that any values changed *after* `Canvas.preWillRenderCanvases` will not be reflected in the layout until the next frame.
 
-Likewise, this means that the final size or position of a layout item *cannot be known* until `Canvas.willRenderCanvases` at the earliest! This one is particularly annoying, especially when it comes to writing components that must rely on initial sizes/positions during `OnEnable`. The only reliable workaround is to do transform-reliant initialization *in* `Canvas.willRenderCanvases` (or use `Layout.OnLayoutChanged`, which is invoked at the end of `SetLayoutHorizontal`).
+Likewise, this means that the final size or position of a layout item *cannot be known* until `Canvas.willRenderCanvases` at the earliest! This one is particularly annoying, especially when it comes to writing components that must rely on initial sizes/positions during `OnEnable`. The only reliable workaround is to do transform-reliant initialization *in* `Canvas.willRenderCanvases` (or use `Layout.OnLayoutChanged`, which is invoked at the end of `SetLayoutVertical`, when all sizes and child positions are known).
 
 ---
 
@@ -98,4 +98,4 @@ Likewise, this means that the final size or position of a layout item *cannot be
 Contributions are welcome and greatly appreciated! Open a pull request and I'll do my best to review it in a timely manner.\
 For contributors:
 - **Please do not go through and alter existing code style and/or syntax.** This makes it needlessly difficult to parse your changes, and I will simply end up changing it back anyway.
-- Please do not submit AI-generated code. If I suspect that you are using AI and/or don't understand the code you're submitting, I will not take your request seriously.
+- **Please do not submit AI-generated code.** If I suspect that you are using AI and/or don't understand the code you're submitting, I will not take your request seriously. Just do everyone a favor and make a fork if you can't live without it.
