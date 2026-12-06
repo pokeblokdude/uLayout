@@ -6,13 +6,12 @@
 
 ### Fixed
 - Fixed wrapped lines/columns not updating after a parent resize in certain cases
-- Fixed wrapped lines/columns being positioned incorrectly & overlapping in certain cases 
+- Fixed wrapped lines/columns being positioned incorrectly & overlapping in certain cases
 
 ### Changed
 - `LayoutText` now requires a `TextMeshProUGUI` rather than the abstract `TMP_Text`
-
-### Known Issues
-- In cases where multiple lines/columns contain children growing along the cross axis, the available space is not distributed correctly (according to `LayoutItem.flexibleWidth / flexibleHeight`)
+- Generally cleaned up the `Layout` code to be easier to read & understand
+  - A growing `Layout` now explicitly runs its sizing pass *after* being grown (for each grow axis)
 
 ## [1.8.3] - 2026-12-01
 
