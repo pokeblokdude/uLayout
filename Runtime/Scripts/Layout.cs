@@ -22,18 +22,26 @@ namespace Poke.UI
     [ExecuteAlways]
     public class Layout : LayoutItem, ILayoutGroup
     {
-#if UNITY_EDITOR
-        public static readonly List<Layout> RefreshedThisFrame = new();
-#endif
         public event Action OnLayoutChanged;
         
+        [Tooltip("How much space to add between each rect edge and the Layout children")]
         [SerializeField] private Margins            m_padding;
+        [Tooltip("Sets the direction for the Layout's primary axis: horizontal for Row/RowReverse, vertical for Column/ColumnReverse")]
         [SerializeField] private LayoutDirection    m_direction;
+        [Tooltip("How the Layout should position its children along the primary axis")]
         [SerializeField] private Justification      m_justifyContent;
+        [Tooltip(
+            "How the Layout should position its children, *as a block*, along the cross axis. To " +
+            "position children within their respective rows/columns, see \"Align Items\""
+        )]
         [SerializeField] private Alignment          m_alignContent;
+        [Tooltip("How much space to add between each child in the layout, along the primary axis")]
         [SerializeField] private float              m_innerSpacing;
+        [Tooltip("Should the Layout wrap children that extent past the rect edges onto new rows/columns?")]
         [SerializeField] private bool               m_wrap;
+        [Tooltip("How much space to add between each row/column, along the cross axis")]
         [SerializeField] private float              m_lineSpacing;
+        [Tooltip("How the layout should position its children *within their respective rows/columns* along the cross axis")]
         [SerializeField] private Alignment          m_alignItems;
 
         #region Properties
@@ -109,7 +117,7 @@ namespace Poke.UI
         }
         #endregion
 
-        public int ChildCount => _children?.Count ?? 0;
+        public int ChildCount => _children.Count;
         public Vector2Int GrowChildCount => _growChildCount;
 
         protected override bool FitOwnContent => true;
@@ -120,6 +128,7 @@ namespace Poke.UI
         private Vector2Int                  _growChildCount;
         private int                         _ignoreCount;
         private Vector2                     _innerSize;
+        private bool                        _isRowDirection;
         private readonly List<LineInfo>     _lines = new();
         private bool                        _precalcYSize;
         private bool                        _refreshCache;
@@ -223,207 +232,29 @@ namespace Poke.UI
             _refreshedVrt = false;
         }
         
-        #region ILayoutGroup
+        #region ILayoutGroup - Horizontal Layout
         public override void CalculateLayoutInputHorizontal() {
-            base.CalculateLayoutInputHorizontal();
             if(_refreshedHrz) return;
-            
+            // Layout setup stuff, since CalculateLayoutInputHorizontal always runs first
             if(_refreshCache) {
                 RefreshChildCache();
                 _refreshCache = false;
             }
-#if UNITY_EDITOR
-            RefreshedThisFrame.Add(this);
-#endif
-            _growChildCount.x = 0;
-            _ignoreCount = 0;
-            _innerSize = Vector2.zero;
-            _precalcYSize = false;
-            _lines.Clear();
+            _isRowDirection = m_direction == LayoutDirection.Row || m_direction == LayoutDirection.RowReverse;
             
-            Log("<color=white>Reading child info</color>");
-            foreach(ChildInfo c in _children) {
-                UpdateChildInfo(c);
-                if(c.ignore) {
-                    _ignoreCount++;
-                }
-            }
+            base.CalculateLayoutInputHorizontal();
             
-            Log("<color=white>Calculating horizontal content size</color>");
-            if(_children.Count > 0) {
-                float primarySize = m_justifyContent == Justification.SpaceBetween ? 0 : m_innerSpacing * Mathf.Max(0, _children.Count - _ignoreCount - 1);
-                float crossSize = 0;
-
-                // calculate content size
-                float maxCrossSize = 0;
-                foreach(ChildInfo c in _children) {
-                    // skip disabled/ignore items
-                    if(c.ignore)
-                        continue;
-                    
-                    bool grow = false;
-                    if(c.li) {
-                        grow = c.li.Sizing.x == SizingMode.Grow;
-                        if(grow) {
-                            _growChildCount.x++;
-                        }
-                    }
-
-                    float margins = c.margins.left + c.margins.right;
-                    
-                    switch(m_direction)
-                    {
-                        case LayoutDirection.Row:
-                        case LayoutDirection.RowReverse:
-                            primarySize += grow ? 0 : c.size.x + margins;
-                            break;
-                        case LayoutDirection.Column:
-                        case LayoutDirection.ColumnReverse:
-                            maxCrossSize = Mathf.Max(maxCrossSize, grow ? 0 : c.size.x + margins);
-                            break;
-                    }
-
-                }
-                crossSize += maxCrossSize;
-
-                // save content size for later
-                switch(m_direction)
-                {
-                    case LayoutDirection.Row:
-                    case LayoutDirection.RowReverse:
-                        _contentSize.x = primarySize;
-                        break;
-                    case LayoutDirection.Column:
-                    case LayoutDirection.ColumnReverse:
-                        _contentSize.x = crossSize;
-                        break;
-                }
-            }
-            else {
-                _contentSize = Vector2.zero;
-            }
-            
-            Log($"x size: {_contentSize.x}");
-            
-            // apply fit sizing X
-            if(m_sizing.x == SizingMode.FitContent) {
-                float size = _contentSize.x + m_padding.left + m_padding.right;
-                if(m_useMaxWidth) size = Mathf.Min(m_maxWidth, size);
-                if(m_useMinWidth) size = Mathf.Max(m_minWidth, size);
-                
-                Log($"fitting horizontally - {size} ({_contentSize.x} content + {m_padding.left+m_padding.right} padding)");
-                
-                _rect.SetSizeWithCurrentAnchors(
-                    RectTransform.Axis.Horizontal,
-                    size
-                );
-            }
-            
-            _innerSize.x = _rect.rect.size.x - m_padding.left - m_padding.right;
-            Log($"calculated rect x size: {_rect.rect.size.x:f3}, inner: {_innerSize.x}");
-
-            if(IsRowDirection() && m_wrap && _contentSize.x > _innerSize.x && _ignoreCount < _children.Count) {
-                PackLines();
-            }
+            // if sizing is set to grow, the final rect size is unknown until after the parent has been sized
+            // in that case, the sizing pass is deferred until after the rect is grown
+            if(m_sizing.x != SizingMode.Grow) HorizontalSizingPass();
         }
-
-        public override void CalculateLayoutInputVertical() {
-            base.CalculateLayoutInputVertical();
-            if(_refreshedVrt) return;
-
-            // check for any size changes that happened due to layout calculations deeper in the hierarchy
-            foreach(ChildInfo c in _children) {
-                UpdateChildInfo(c);
-            }
-            
-            _growChildCount.y = 0;
-            
-            Log("<color=white>Calculating vertical content size</color>");
-            if(_children.Count > 0 && !_precalcYSize) {
-                float primarySize = m_justifyContent == Justification.SpaceBetween ? 0 : m_innerSpacing * Mathf.Max(0, _children.Count - _ignoreCount - 1);
-                float crossSize = 0;
-
-                // calculate content size
-                float maxCrossSize = 0;
-                foreach(ChildInfo c in _children) {
-                    // skip disabled/ignore items
-                    if(c.ignore)
-                        continue;
-                    
-                    bool grow = false;
-                    if(c.li) {
-                        grow = c.li.Sizing.y == SizingMode.Grow;
-                        if(grow) {
-                            _growChildCount.y++;
-                        }
-                    }
-
-                    float margins = c.margins.top + c.margins.bottom;
-                    
-                    switch(m_direction)
-                    {
-                        case LayoutDirection.Row:
-                        case LayoutDirection.RowReverse:
-                            maxCrossSize = Mathf.Max(maxCrossSize, grow ? 0 : c.size.y + margins);
-                            break;
-                        case LayoutDirection.Column:
-                        case LayoutDirection.ColumnReverse:
-                            primarySize += grow ? 0 : c.size.y + margins;
-                            break;
-                    }
-                }
-                crossSize += maxCrossSize;
-
-                // save content size for later
-                switch(m_direction)
-                {
-                    case LayoutDirection.Row:
-                    case LayoutDirection.RowReverse:
-                        _contentSize.y = crossSize;
-                        break;
-                    case LayoutDirection.Column:
-                    case LayoutDirection.ColumnReverse:
-                        _contentSize.y = primarySize;
-                        break;
-                }
-            }
-            else if(!_precalcYSize) {
-                _contentSize = Vector2.zero;
-            }
-            Log($"y size: {_contentSize.y}");
-
-            if(_precalcYSize) {
-                Log("skipping vertical measurements - precalculated during line packing");
-            }
-
-            // apply fit sizing Y
-            if(m_sizing.y == SizingMode.FitContent) {
-                float size = _contentSize.y + m_padding.top + m_padding.bottom;
-                if(m_useMaxHeight) size = Mathf.Min(m_maxHeight, size);
-                if(m_useMinHeight) size = Mathf.Max(m_minHeight, size);
-                
-                Log($"fitting vertically - {size} ({_contentSize.y} content + {m_padding.top+m_padding.bottom} padding)");
-                
-                _rect.SetSizeWithCurrentAnchors(
-                    RectTransform.Axis.Vertical,
-                    size
-                );
-            }
-
-            _innerSize.y = _rect.rect.size.y - m_padding.top - m_padding.bottom;
-
-            if(!IsRowDirection() && m_wrap && _contentSize.y > _innerSize.y && _ignoreCount < _children.Count) {
-                PackColumns();
-            }
-        }
-
+        
         public void SetLayoutHorizontal() {
             if(_refreshedHrz || _children.Count == 0) return;
             Log("<color=green>SetLayoutHorizontal</color>");
             
             if(m_wrap && _lines.Count > 0) {
-                if(IsRowDirection()) {
-                    GrowChildrenHorizontalWrapped(_contentSize.x);
+                if(_isRowDirection) {
                     foreach(LineInfo line in _lines) {
                         HorizontalLayout(line.firstItemIdx, line.lastItemIdx, line.crossSize, line.primarySize, line.ignoreCount);
                     }
@@ -435,11 +266,19 @@ namespace Poke.UI
                 }
             }
             else {
-                GrowChildrenHorizontal();
                 HorizontalLayout(0, _children.Count-1, _contentSize.x, _contentSize.x, _ignoreCount);
             }
 
             _refreshedHrz = true;
+        }
+        #endregion
+
+        #region ILayoutGroup - Vertical Layout
+        public override void CalculateLayoutInputVertical() {
+            base.CalculateLayoutInputVertical();
+            if(_refreshedVrt) return;
+            // if sizing is set to grow, the final rect size is unknown until after the parent has been sized
+            if(m_sizing.y != SizingMode.Grow) VerticalSizingPass();
         }
 
         public void SetLayoutVertical() {
@@ -447,8 +286,7 @@ namespace Poke.UI
             Log("<color=green>SetLayoutVertical</color>");
             
             if(m_wrap && _lines.Count > 0) {
-                GrowChildrenVerticalWrapped(_contentSize.y);
-                if(IsRowDirection()) {
+                if(_isRowDirection) {
                     float offset = 0;
                     foreach(LineInfo line in _lines) {
                         VerticalLayout(line.firstItemIdx, line.lastItemIdx, line.crossSize, _contentSize.y, line.ignoreCount, offset);
@@ -460,8 +298,6 @@ namespace Poke.UI
                         VerticalLayout(line.firstItemIdx, line.lastItemIdx, line.crossSize, line.primarySize, line.ignoreCount);
                     }
                     
-                    GrowChildrenHorizontalWrapped(_contentSize.x);
-                    
                     float offset = 0;
                     foreach(LineInfo line in _lines) {
                         HorizontalLayout(line.firstItemIdx, line.lastItemIdx, line.crossSize, _contentSize.x, line.ignoreCount, offset);
@@ -470,7 +306,6 @@ namespace Poke.UI
                 }
             }
             else {
-                GrowChildrenVertical();
                 VerticalLayout(0, _children.Count-1, _contentSize.y, _contentSize.y, _ignoreCount);
             }
 
@@ -550,17 +385,13 @@ namespace Poke.UI
         }
 
 #if UNITY_EDITOR
-        // see comment above
+        // see comment above ^^^
         private IEnumerator DelayedMultiPass() {
             yield return null;
             Log("<color=cyan>Editor Deferred Pass</color>");
             SetDirty();
         }
 #endif
-
-        private bool IsRowDirection() {
-            return m_direction == LayoutDirection.Row || m_direction == LayoutDirection.RowReverse;
-        }
         
         private void SetAnchorX(RectTransform rt, float x) {
             rt.anchorMin = rt.anchorMin.SetX(x);
@@ -573,7 +404,195 @@ namespace Poke.UI
         }
         #endregion
         
+        #region LayoutItem overrides
+        internal override float GrowHorizontal(bool hasParent, float space = 0) {
+            float rectWidth = base.GrowHorizontal(hasParent, space);
+            HorizontalSizingPass();
+
+            return rectWidth;
+        }
+
+        internal override float GrowVertical(bool hasParent, float space = 0) {
+            float rectHeight = base.GrowVertical(hasParent, space);
+            VerticalSizingPass();
+
+            return rectHeight;
+        }
+        #endregion
+        
         #region Layout Internal
+        private void HorizontalSizingPass() {
+            _innerSize.x = GetInnerSizeHorizontal(m_sizing.x == SizingMode.FitContent);
+            Log($"calculated rect x size: {_rect.rect.size.x:f3}, inner: {_innerSize.x}");
+
+            if(_isRowDirection && m_wrap && _contentSize.x > _innerSize.x && _ignoreCount < _children.Count) {
+                PackLines();
+                if(_lines.Count > 0)
+                    GrowChildrenHorizontalWrapped(_innerSize.x, _contentSize.x);
+            }
+
+            if(!_isRowDirection || !m_wrap) {
+                GrowChildrenHorizontal(_innerSize.x, _contentSize.x);
+            }
+        }
+
+        private void VerticalSizingPass() {
+            _innerSize.y = GetInnerSizeVertical(m_sizing.y == SizingMode.FitContent);
+
+            if(!_isRowDirection && m_wrap && _contentSize.y > _innerSize.y && _ignoreCount < _children.Count) {
+                PackColumns();
+            }
+
+            if(m_wrap && _lines.Count > 0) {
+                GrowChildrenVerticalWrapped(_innerSize.y, _contentSize.y);
+                if(!_isRowDirection)
+                    GrowChildrenHorizontalWrapped(_innerSize.x, _contentSize.x);
+            }
+            else {
+                GrowChildrenVertical(_innerSize.y, _contentSize.y);
+            }
+        }
+        
+        /// <summary>
+        /// Calculates the content width and returns the final rect X size, after fitting to content if specified.
+        /// </summary>
+        private float GetInnerSizeHorizontal(bool fit) {
+            _growChildCount.x = 0;
+            _ignoreCount = 0;
+            _precalcYSize = false;
+            _lines.Clear();
+            
+            Log("<color=white>Reading child info</color>");
+            foreach(ChildInfo c in _children) {
+                UpdateChildInfo(c);
+                if(c.ignore) {
+                    _ignoreCount++;
+                }
+            }
+            
+            Log("<color=white>Calculating horizontal content size</color>");
+            if(_children.Count > 0) {
+                float primarySize = m_justifyContent == Justification.SpaceBetween ? 0 : m_innerSpacing * Mathf.Max(0, _children.Count - _ignoreCount - 1);
+                float crossSize = 0;
+
+                // calculate content size
+                float maxCrossSize = 0;
+                foreach(ChildInfo c in _children) {
+                    // skip disabled/ignore items
+                    if(c.ignore)
+                        continue;
+                    
+                    bool grow = false;
+                    if(c.li) {
+                        grow = c.li.Sizing.x == SizingMode.Grow;
+                        if(grow) {
+                            _growChildCount.x++;
+                        }
+                    }
+
+                    float margins = c.margins.left + c.margins.right;
+                    
+                    if(_isRowDirection)
+                        primarySize += grow ? 0 : c.size.x + margins;
+                    else
+                        maxCrossSize = Mathf.Max(maxCrossSize, grow ? 0 : c.size.x + margins);
+                }
+                crossSize += maxCrossSize;
+
+                // save content size for later
+                _contentSize.x = _isRowDirection ? primarySize : crossSize;
+            }
+            else {
+                _contentSize = Vector2.zero;
+            }
+            Log($"x size: {_contentSize.x}");
+            
+            // apply fit sizing X
+            if(fit) {
+                float size = _contentSize.x + m_padding.left + m_padding.right;
+                if(m_useMaxWidth) size = Mathf.Min(m_maxWidth, size);
+                if(m_useMinWidth) size = Mathf.Max(m_minWidth, size);
+                    
+                Log($"fitting horizontally - {size} ({_contentSize.x} content + {m_padding.left+m_padding.right} padding)");
+                    
+                _rect.SetSizeWithCurrentAnchors(
+                    RectTransform.Axis.Horizontal,
+                    size
+                );
+            }
+
+            return _rect.rect.size.x - m_padding.left - m_padding.right;
+        }
+
+        /// <summary>
+        /// Calculates the content height and returns the final rect Y size, after fitting to content if specified.
+        /// </summary>
+        private float GetInnerSizeVertical(bool fit) {
+            // check for any size changes that happened due to layout calculations deeper in the hierarchy
+            foreach(ChildInfo c in _children) {
+                UpdateChildInfo(c);
+            }
+            
+            _growChildCount.y = 0;
+            
+            Log("<color=white>Calculating vertical content size</color>");
+            if(_children.Count > 0 && !_precalcYSize) {
+                float primarySize = m_justifyContent == Justification.SpaceBetween ? 0 : m_innerSpacing * Mathf.Max(0, _children.Count - _ignoreCount - 1);
+                float crossSize = 0;
+
+                // calculate content size
+                float maxCrossSize = 0;
+                foreach(ChildInfo c in _children) {
+                    // skip disabled/ignore items
+                    if(c.ignore)
+                        continue;
+                    
+                    bool grow = false;
+                    if(c.li) {
+                        grow = c.li.Sizing.y == SizingMode.Grow;
+                        if(grow) {
+                            _growChildCount.y++;
+                        }
+                    }
+
+                    float margins = c.margins.top + c.margins.bottom;
+                    
+                    if(_isRowDirection)
+                        maxCrossSize = Mathf.Max(maxCrossSize, grow ? 0 : c.size.y + margins);
+                    else
+                        primarySize += grow ? 0 : c.size.y + margins;
+                }
+                crossSize += maxCrossSize;
+
+                // save content size for later
+                _contentSize.y = _isRowDirection ? crossSize : primarySize;
+            }
+            else if(!_precalcYSize) {
+                _contentSize = Vector2.zero;
+            }
+            Log($"y size: {_contentSize.y}");
+
+            if(_precalcYSize) {
+                Log("skipping vertical measurements - precalculated during line packing");
+            }
+            
+            // apply fit sizing Y
+            if(fit) {
+                float size = _contentSize.y + m_padding.top + m_padding.bottom;
+                if(m_useMaxHeight) size = Mathf.Min(m_maxHeight, size);
+                if(m_useMinHeight) size = Mathf.Max(m_minHeight, size);
+                    
+                Log($"fitting vertically - {size} ({_contentSize.y} content + {m_padding.top+m_padding.bottom} padding)");
+                    
+                _rect.SetSizeWithCurrentAnchors(
+                    RectTransform.Axis.Vertical,
+                    size
+                );
+            }
+
+            return _rect.rect.size.y - m_padding.top - m_padding.bottom;
+        }
+        
         private void HorizontalLayout(int childStartIdx, int childEndIdx, float columnWidth, float contentWidth, int ignoreCount, float startOffset = 0) {
             Log($"content total width: {contentWidth}");
             
@@ -1087,144 +1106,106 @@ namespace Poke.UI
             }
         }
         
-        private void GrowChildrenHorizontal() {
+        private void GrowChildrenHorizontal(float containerWidth, float contentWidth) {
             if(_growChildCount.x == 0) return;
             
             Log($"growing {_growChildCount.x} children horizontally (rect: {_rect.rect.size.x}, inner: {_innerSize.x}, content: {_contentSize.x})");
             
             float size;
-            float crossSize;
-            float leftover = 0;
             float flexTotal = 0;
-            
-            switch(m_direction) {
-                // GROW HORIZONTAL --> PRIMARY AXIS
-                case LayoutDirection.Row:
-                case LayoutDirection.RowReverse:
-                    // save total flex sum for size distribution
-                    foreach(ChildInfo c in _children) {
-                        if(!c.li || c.ignore || c.li.Sizing.x != SizingMode.Grow)
-                            continue;
 
-                        flexTotal += c.li.flexibleWidth;
-                    }
-                    
-                    leftover = _rect.rect.size.x - _contentSize.x - m_padding.left - m_padding.right;
-                    // Log($"free space: {leftover}");
-                    
-                    foreach(ChildInfo c in _children) {
-                        if(!c.li || c.ignore || c.li.Sizing.x != SizingMode.Grow)
-                            continue;
-                        
-                        size = leftover * (c.li.flexibleWidth / flexTotal) - c.margins.left - c.margins.right;
-                        if(c.li.UseMaxWidth) size = Mathf.Min(c.li.preferredWidth, size);
-                        if(c.li.UseMinWidth) size = Mathf.Max(c.li.minWidth, size);
-                        
-                        Log($"growing \"{c.li.name}\" x axis ({size}) - margins: {c.margins.left}, {c.margins.right}");
-                        
-                        c.size.x = size;
-                        _contentSize.x += size + c.margins.left + c.margins.right;
+            // GROW HORIZONTAL --> PRIMARY AXIS
+            if(_isRowDirection) {
+                // save total flex sum for size distribution
+                foreach(ChildInfo c in _children) {
+                    if(!c.li || c.ignore || c.li.Sizing.x != SizingMode.Grow)
+                        continue;
 
-                        // size actually needs to change
-                        if(!Mathf.Approximately(c.rect.rect.size.x, size)) {
-                            c.rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, size);
-                        }
-                    }
-                    break;
-                // GROW HORIZONTAL --> CROSS AXIS
-                case LayoutDirection.Column:
-                case LayoutDirection.ColumnReverse:
-                    crossSize = _rect.rect.size.x - m_padding.left - m_padding.right;
+                    flexTotal += c.li.flexibleWidth;
+                }
 
-                    foreach(ChildInfo c in _children) {
-                        if(!c.li || c.ignore || c.li.Sizing.x != SizingMode.Grow)
-                            continue;
-                        
-                        size = crossSize - c.margins.left - c.margins.right;
-                        if(c.li.UseMaxWidth) size = Mathf.Min(c.li.preferredWidth, size);
-                        if(c.li.UseMinWidth) size = Mathf.Max(c.li.minWidth, size);
-                        
-                        Log($"growing \"{c.li.name}\" x axis ({size})");
-                        
-                        c.size.x = size;
-                        _contentSize.x = Mathf.Max(size + c.margins.left + c.margins.bottom, _contentSize.x);
+                float leftover = containerWidth - contentWidth;
 
-                        // size actually needs to change
-                        if(!Mathf.Approximately(c.rect.rect.size.x, size)) {
-                            c.rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, size);
-                        }
-                    }
-                    break;
+                foreach(ChildInfo c in _children) {
+                    if(!c.li || c.ignore || c.li.Sizing.x != SizingMode.Grow)
+                        continue;
+
+                    size = leftover * (c.li.flexibleWidth / flexTotal) - c.margins.left - c.margins.right;
+                    size = c.li.GrowHorizontal(true, size);
+
+                    Log($"grew \"{c.li.name}\" x axis ({size}) - margins: {c.margins.left}, {c.margins.right}");
+
+                    c.size.x = size;
+                    _contentSize.x += size + c.margins.left + c.margins.right;
+                }
             }
-        
+            // GROW HORIZONTAL --> CROSS AXIS
+            else {
+                float crossSize = containerWidth;
+
+                foreach(ChildInfo c in _children) {
+                    if(!c.li || c.ignore || c.li.Sizing.x != SizingMode.Grow)
+                        continue;
+                    
+                    size = crossSize - c.margins.left - c.margins.right;
+                    size = c.li.GrowHorizontal(true, size);
+                    
+                    Log($"grew \"{c.li.name}\" x axis ({size})");
+                    
+                    c.size.x = size;
+                    _contentSize.x = Mathf.Max(size + c.margins.left + c.margins.bottom, _contentSize.x);
+                }
+            }
         }
         
-        private void GrowChildrenVertical() {
+        private void GrowChildrenVertical(float containerHeight, float contentHeight) {
             if(_growChildCount.y == 0) return;
             
             Log($"growing {_growChildCount.y} children vertically (rect: {_rect.rect.size.y}, inner: {_innerSize.y}, content: {_contentSize.y})");
             
             float size;
-            float crossSize;
-            float leftover = 0;
             float flexTotal = 0;
             
-            switch(m_direction) {
-                // GROW VERTICAL --> CROSS AXIS
-                case LayoutDirection.Row:
-                case LayoutDirection.RowReverse:
-                    crossSize = _rect.rect.size.y - m_padding.top - m_padding.bottom;
+            // GROW VERTICAL --> CROSS AXIS
+            if(_isRowDirection) {
+                float crossSize = containerHeight;
 
-                    foreach(ChildInfo c in _children) {
-                        if(!c.li || c.ignore || c.li.Sizing.y != SizingMode.Grow)
-                            continue;
-                        
-                        size = crossSize - c.margins.top - c.margins.bottom;
-                        if(c.li.UseMaxHeight) size = Mathf.Min(c.li.preferredHeight, size);
-                        if(c.li.UseMinHeight) size = Mathf.Max(c.li.minHeight, size);
-                        
-                        Log($"growing \"{c.li.name}\" y axis ({size})");
-                        
-                        c.size.y = size;
-                        _contentSize.y = Mathf.Max(size + c.margins.top + c.margins.bottom, _contentSize.y);
+                foreach(ChildInfo c in _children) {
+                    if(!c.li || c.ignore || c.li.Sizing.y != SizingMode.Grow)
+                        continue;
 
-                        // size actually needs to change
-                        if(!Mathf.Approximately(c.rect.rect.size.y, size)) {
-                            c.rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, size);
-                        }
-                    }
-                    break;
-                // GROW VERTICAL --> PRIMARY AXIS
-                case LayoutDirection.Column:
-                case LayoutDirection.ColumnReverse:
-                    // save total flex sum for size distribution
-                    foreach(ChildInfo c in _children) {
-                        if(!c.li || c.ignore || c.li.Sizing.y != SizingMode.Grow)
-                            continue;
+                    size = crossSize - c.margins.top - c.margins.bottom;
+                    size = c.li.GrowVertical(true, size); 
 
-                        flexTotal += c.li.flexibleHeight;
-                    }
+                    Log($"grew \"{c.li.name}\" y axis ({size})");
+
+                    c.size.y = size;
+                    _contentSize.y = Mathf.Max(size + c.margins.top + c.margins.bottom, _contentSize.y);
+                }
+            }
+            // GROW VERTICAL --> PRIMARY AXIS
+            else {
+                // save total flex sum for size distribution
+                foreach(ChildInfo c in _children) {
+                    if(!c.li || c.ignore || c.li.Sizing.y != SizingMode.Grow)
+                        continue;
+
+                    flexTotal += c.li.flexibleHeight;
+                }
+                
+                float leftover = containerHeight - contentHeight;
+                
+                foreach(ChildInfo c in _children) {
+                    if(!c.li || c.ignore || c.li.Sizing.y != SizingMode.Grow)
+                        continue;
                     
-                    leftover = _rect.rect.size.y - _contentSize.y - m_padding.top - m_padding.bottom;
+                    size = leftover * (c.li.flexibleHeight / flexTotal) - c.margins.top - c.margins.bottom;
+                    size = c.li.GrowVertical(true, size);
                     
-                    foreach(ChildInfo c in _children) {
-                        if(!c.li || c.ignore || c.li.Sizing.y != SizingMode.Grow)
-                            continue;
-                        
-                        size = leftover * (c.li.flexibleHeight / flexTotal) - c.margins.top - c.margins.bottom;
-                        if(c.li.UseMaxHeight) size = Mathf.Min(c.li.preferredHeight, size);
-                        if(c.li.UseMinHeight) size = Mathf.Max(c.li.minHeight, size);
-                        
-                        Log($"growing \"{c.li.name}\" y axis ({size})");
-                        c.size.y = size;
-                        _contentSize.y += size + c.margins.top + c.margins.bottom;
-
-                        // size actually needs to change
-                        if(!Mathf.Approximately(c.rect.rect.size.y, size)) {
-                            c.rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, size);
-                        }
-                    }
-                    break;
+                    Log($"growing \"{c.li.name}\" y axis ({size})");
+                    c.size.y = size;
+                    _contentSize.y += size + c.margins.top + c.margins.bottom;
+                }
             }
         }
         
@@ -1510,194 +1491,150 @@ namespace Poke.UI
             }
         }
         
-        private void GrowChildrenHorizontalWrapped(float contentWidth) {
+        private void GrowChildrenHorizontalWrapped(float containerWidth, float contentWidth) {
             Log("<color=white>GrowChildrenHorizontalWrapped</color>");
-            switch(m_direction) {
-                case LayoutDirection.Row:
-                case LayoutDirection.RowReverse:
-                    foreach(ChildInfo c in _children) {
-                        if(!c.li || c.ignore || c.li.Sizing.x != SizingMode.Grow)
-                            continue;
-                        
-                        float size = _rect.rect.size.x - m_padding.left - m_padding.right - c.margins.left - c.margins.right;
-                        if(c.li.UseMaxWidth) size = Mathf.Min(c.li.preferredWidth, size);
-                        if(c.li.UseMinWidth) size = Mathf.Max(c.li.minWidth, size);
-                        
-                        Log($"growing \"{c.li.name}\" x axis ({size})");
-                        c.size.x = size;
-                        
-                        // update line size
-                        LineInfo line = _lines[c.lineIndex];
-                        line.primarySize = size + c.margins.left + c.margins.right;
-                        _lines[c.lineIndex] = line;
+            if(_isRowDirection) {
+                foreach(ChildInfo c in _children) {
+                    if(!c.li || c.ignore || c.li.Sizing.x != SizingMode.Grow)
+                        continue;
 
-                        // size actually needs to change
-                        if(!Mathf.Approximately(c.rect.rect.size.x, size)) {
-                            c.rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, size);
+                    float size = containerWidth - c.margins.left - c.margins.right;
+                    size = c.li.GrowHorizontal(true, size);
+
+                    Log($"grew \"{c.li.name}\" x axis ({size})");
+                    c.size.x = size;
+
+                    // update line size
+                    LineInfo line = _lines[c.lineIndex];
+                    line.primarySize = size + c.margins.left + c.margins.right;
+                    _lines[c.lineIndex] = line;
+                }
+            }
+            else {
+                float leftover = containerWidth - contentWidth;
+                
+                // get flex heights sum
+                float flexTotal = 0;
+                foreach(LineInfo line in _lines) {
+                    if(line.itemCount > 1)
+                        continue;
+
+                    ChildInfo c = _children[line.firstItemIdx];
+                    if(!c.li || c.ignore || c.li.Sizing.x != SizingMode.Grow)
+                        continue;
+
+                    flexTotal += c.li.flexibleWidth;
+                }
+                
+                for(int l = 0; l < _lines.Count; l++) {
+                    LineInfo line = _lines[l];
+                    
+                    if(line.itemCount > 1) {
+                        for(int i = line.firstItemIdx; i <= line.lastItemIdx; i++) {
+                            ChildInfo c = _children[i];
+                            
+                            if(!c.li || c.ignore || c.li.Sizing.x != SizingMode.Grow)
+                                continue;
+
+                            // Log($"line width: {line.crossSize}");
+                            
+                            float size = line.crossSize - c.margins.left - c.margins.right;
+                            size = c.li.GrowHorizontal(true, size);
+                            
+                            Log($"grew \"{c.li.name}\" x axis ({size})");
                         }
                     }
-                    break;
-                case LayoutDirection.Column:
-                case LayoutDirection.ColumnReverse:
-                    float leftover = _rect.rect.size.x - m_padding.left - m_padding.right - contentWidth;
-                    
-                    // get flex heights sum
-                    float flexTotal = 0;
-                    foreach(LineInfo line in _lines) {
-                        if(line.itemCount > 1)
-                            continue;
-
+                    else {
                         ChildInfo c = _children[line.firstItemIdx];
                         if(!c.li || c.ignore || c.li.Sizing.x != SizingMode.Grow)
                             continue;
 
-                        flexTotal += c.li.flexibleWidth;
-                    }
-                    
-                    for(int l = 0; l < _lines.Count; l++) {
-                        LineInfo line = _lines[l];
+                        float size = leftover * (c.li.flexibleWidth / flexTotal) - c.margins.left - c.margins.right;
+                        size = c.li.GrowHorizontal(true, size);
                         
-                        if(line.itemCount > 1) {
-                            for(int i = line.firstItemIdx; i <= line.lastItemIdx; i++) {
-                                ChildInfo c = _children[i];
-                                
-                                if(!c.li || c.ignore || c.li.Sizing.x != SizingMode.Grow)
-                                    continue;
-
-                                // Log($"line width: {line.crossSize}");
-                                
-                                float size = line.crossSize - c.margins.left - c.margins.right;
-                                if(c.li.UseMaxWidth) size = Mathf.Min(c.li.preferredWidth, size);
-                                if(c.li.UseMinWidth) size = Mathf.Max(c.li.minWidth, size);
-                                
-                                Log($"growing \"{c.li.name}\" x axis ({size})");
-
-                                // size actually needs to change
-                                if(!Mathf.Approximately(c.rect.rect.size.x, size)) {
-                                    c.rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, size);
-                                }
-                            }
-                        }
-                        else {
-                            ChildInfo c = _children[line.firstItemIdx];
-                            if(!c.li || c.ignore || c.li.Sizing.x != SizingMode.Grow)
-                                continue;
-
-                            float size = leftover * (c.li.flexibleWidth / flexTotal) - c.margins.left - c.margins.right;
-                            if(c.li.UseMaxWidth) size = Mathf.Min(c.li.preferredWidth, size);
-                            if(c.li.UseMinWidth) size = Mathf.Max(c.li.minWidth, size);
-                            
-                            line.crossSize = size + c.margins.left + c.margins.right;
-                            _lines[l] = line;
-                            _contentSize.x += size + c.margins.left + c.margins.right;
-                            
-                            Log($"growing \"{c.li.name}\" x axis ({size})");
-                            
-                            // size actually needs to change
-                            if(!Mathf.Approximately(c.rect.rect.size.x, size)) {
-                                c.rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, size);
-                            }
-                        }
+                        line.crossSize = size + c.margins.left + c.margins.right;
+                        _lines[l] = line;
+                        _contentSize.x += size + c.margins.left + c.margins.right;
+                        
+                        Log($"grew \"{c.li.name}\" x axis ({size})");
                     }
-                    break;
+                }
             }
         }
 
-        private void GrowChildrenVerticalWrapped(float contentHeight) {
+        private void GrowChildrenVerticalWrapped(float containerHeight, float contentHeight) {
             Log("<color=white>GrowChildrenVerticalWrapped</color>");
             
             float size;
             
-            switch(m_direction) {
-                // GROW VERTICAL --> CROSS AXIS
-                case LayoutDirection.Row:
-                case LayoutDirection.RowReverse:
-                    float leftover = _rect.rect.size.y - m_padding.top - m_padding.bottom - contentHeight;
-                    
-                    // get flex heights sum
-                    float flexTotal = 0;
-                    foreach(LineInfo line in _lines) {
-                        if(line.itemCount > 1)
-                            continue;
+            // GROW VERTICAL --> CROSS AXIS
+            if(_isRowDirection) {
+                float leftover = containerHeight - contentHeight;
 
+                // get flex heights sum
+                float flexTotal = 0;
+                foreach(LineInfo line in _lines) {
+                    if(line.itemCount > 1)
+                        continue;
+
+                    ChildInfo c = _children[line.firstItemIdx];
+                    if(!c.li || c.ignore || c.li.Sizing.y != SizingMode.Grow)
+                        continue;
+
+                    flexTotal += c.li.flexibleHeight;
+                }
+
+                for(int l = 0; l < _lines.Count; l++) {
+                    LineInfo line = _lines[l];
+
+                    if(line.itemCount > 1) {
+                        for(int i = line.firstItemIdx; i <= line.lastItemIdx; i++) {
+                            ChildInfo c = _children[i];
+
+                            if(!c.li || c.ignore || c.li.Sizing.y != SizingMode.Grow)
+                                continue;
+
+                            // Log($"line height: {line.crossSize}");
+
+                            size = line.crossSize - c.margins.top - c.margins.bottom;
+                            size = c.li.GrowVertical(true, size);
+
+                            Log($"grew \"{c.li.name}\" y axis ({size})");
+                        }
+                    }
+                    else {
                         ChildInfo c = _children[line.firstItemIdx];
                         if(!c.li || c.ignore || c.li.Sizing.y != SizingMode.Grow)
                             continue;
 
-                        flexTotal += c.li.flexibleHeight;
+                        size = leftover * (c.li.flexibleHeight / flexTotal) - c.margins.top - c.margins.bottom;
+                        size = c.li.GrowVertical(true, size);
+
+                        line.crossSize = size + c.margins.top + c.margins.bottom;
+                        _lines[l] = line;
+                        _contentSize.y += size + c.margins.top + c.margins.bottom;
+
+                        Log($"grew \"{c.li.name}\" y axis ({size})");
                     }
+                }
+            }
+            // GROW VERTICAL --> PRIMARY AXIS
+            else {
+                foreach(ChildInfo c in _children) {
+                    if(!c.li || c.ignore || c.li.Sizing.y != SizingMode.Grow)
+                        continue;
                     
-                    for(int l = 0; l < _lines.Count; l++) {
-                        LineInfo line = _lines[l];
-                        
-                        if(line.itemCount > 1) {
-                            for(int i = line.firstItemIdx; i <= line.lastItemIdx; i++) {
-                                ChildInfo c = _children[i];
-                                
-                                if(!c.li || c.ignore || c.li.Sizing.y != SizingMode.Grow)
-                                    continue;
-
-                                // Log($"line height: {line.crossSize}");
-                                
-                                size = line.crossSize - c.margins.top - c.margins.bottom;
-                                if(c.li.UseMaxHeight) size = Mathf.Min(c.li.preferredHeight, size);
-                                if(c.li.UseMinHeight) size = Mathf.Max(c.li.minHeight, size);
-                                
-                                Log($"growing \"{c.li.name}\" y axis ({size})");
-
-                                // size actually needs to change
-                                if(!Mathf.Approximately(c.rect.rect.size.y, size)) {
-                                    c.rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, size);
-                                }
-                            }
-                        }
-                        else {
-                            ChildInfo c = _children[line.firstItemIdx];
-                            if(!c.li || c.ignore || c.li.Sizing.y != SizingMode.Grow)
-                                continue;
-
-                            size = leftover * (c.li.flexibleHeight / flexTotal) - c.margins.top - c.margins.bottom;
-                            if(c.li.UseMaxHeight) size = Mathf.Min(c.li.preferredHeight, size);
-                            if(c.li.UseMinHeight) size = Mathf.Max(c.li.minHeight, size);
-                            
-                            line.crossSize = size + c.margins.top + c.margins.bottom;
-                            _lines[l] = line;
-                            _contentSize.y += size + c.margins.top + c.margins.bottom;
-                            
-                            Log($"growing \"{c.li.name}\" y axis ({size})");
-                            
-                            // size actually needs to change
-                            if(!Mathf.Approximately(c.rect.rect.size.y, size)) {
-                                c.rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, size);
-                            }
-                        }
-                    }
-                    break;
-                // GROW VERTICAL --> PRIMARY AXIS
-                case LayoutDirection.Column:
-                case LayoutDirection.ColumnReverse:
-                    foreach(ChildInfo c in _children) {
-                        if(!c.li || c.ignore || c.li.Sizing.y != SizingMode.Grow)
-                            continue;
-                        
-                        size = _rect.rect.size.y - m_padding.top - m_padding.bottom - c.margins.top - c.margins.bottom;
-                        if(c.li.UseMaxHeight) size = Mathf.Min(c.li.preferredHeight, size);
-                        if(c.li.UseMinHeight) size = Mathf.Max(c.li.minHeight, size);
-                        
-                        Log($"growing \"{c.li.name}\" y axis ({size})");
-                        c.size.y = size;
-                        
-                        // update line size
-                        LineInfo line = _lines[c.lineIndex];
-                        line.primarySize = size + c.margins.top + c.margins.bottom;
-                        _lines[c.lineIndex] = line;
-
-                        // size actually needs to change
-                        if(!Mathf.Approximately(c.rect.rect.size.y, size)) {
-                            c.rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, size);
-                        }
-                    }
-                    break;
+                    size = containerHeight - c.margins.top - c.margins.bottom;
+                    size = c.li.GrowVertical(true, size);
+                    
+                    Log($"grew \"{c.li.name}\" y axis ({size})");
+                    c.size.y = size;
+                    
+                    // update line size
+                    LineInfo line = _lines[c.lineIndex];
+                    line.primarySize = size + c.margins.top + c.margins.bottom;
+                    _lines[c.lineIndex] = line;
+                }
             }
         }
         #endregion

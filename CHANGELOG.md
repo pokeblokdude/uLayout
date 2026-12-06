@@ -2,11 +2,17 @@
 
 ### Added
 - Added an explanation of the uGUI execution order to the README
+- Added tooltips for various uLayout component properties
 
 ### Fixed
+- Fixed wrapped lines/columns not updating after a parent resize in certain cases
+- Fixed wrapped lines/columns being positioned incorrectly & overlapping in certain cases 
 
 ### Changed
 - `LayoutText` now requires a `TextMeshProUGUI` rather than the abstract `TMP_Text`
+
+### Known Issues
+- In cases where multiple lines/columns contain children growing along the cross axis, the available space is not distributed correctly (according to `LayoutItem.flexibleWidth / flexibleHeight`)
 
 ## [1.8.3] - 2026-12-01
 

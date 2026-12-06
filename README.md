@@ -90,7 +90,7 @@ The pass is split into horizontal and vertical, and the horizontal pass *always 
 
 This means that any values changed *after* `Canvas.preWillRenderCanvases` will not be reflected in the layout until the next frame.
 
-Likewise, this means that the final size or position of a layout item *cannot be known* until `Canvas.willRenderCanvases` at the earliest! This one is particularly annoying, especially when it comes to writing components that must rely on initial sizes/positions during `OnEnable`. The only reliable workaround is to do transform-reliant initialization *in* `Canvas.willRenderCanvases`.
+Likewise, this means that the final size or position of a layout item *cannot be known* until `Canvas.willRenderCanvases` at the earliest! This one is particularly annoying, especially when it comes to writing components that must rely on initial sizes/positions during `OnEnable`. The only reliable workaround is to do transform-reliant initialization *in* `Canvas.willRenderCanvases` (or use `Layout.OnLayoutChanged`, which is invoked at the end of `SetLayoutHorizontal`).
 
 ---
 

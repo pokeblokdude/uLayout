@@ -112,8 +112,9 @@ namespace Poke.UI
         public RectTransform Rect => _rect;
         public DrivenTransformProperties TrackerProps => _trackerProps;
         #endregion
+
+        public bool HasParent => _parent;
         
-        // a plain item has nothing to fit; a Layout fits its children
         protected virtual bool FitOwnContent => false;
         protected virtual string LogPrefix => "LI";
         
@@ -124,10 +125,13 @@ namespace Poke.UI
 
         private Canvas _canvas;
         private RectTransform _parentRect;
-        private DrivenTransformProperties _trackerProps;
         private bool _refreshedH;
         private bool _refreshedV;
-
+        
+#if UNITY_EDITOR
+        private DrivenTransformProperties _trackerProps;
+#endif
+        
 		private Canvas Canvas => _canvas ? _canvas : _canvas = GetComponentInParent<Canvas>();
 
         [Serializable]
@@ -182,6 +186,7 @@ namespace Poke.UI
         }
 
         protected override void OnDisable() {
+            _tracker.Clear();
             Canvas.preWillRenderCanvases -= PreLayout;
             if(_parent) _parent.QueueCacheRefresh();
         }
@@ -214,6 +219,7 @@ namespace Poke.UI
             if(Debug.isDebugBuild && m_log) Debug.Log($"[{Time.frameCount}] [{LogPrefix}:{gameObject.name}]: {msg}");
         }
         
+#if UNITY_EDITOR
         protected void SetDrivenProperties() {
             Log("set driven RectTransform properties");
             _tracker.Clear();
@@ -234,7 +240,8 @@ namespace Poke.UI
             
             _tracker.Add(this, _rect, _trackerProps);
         }
-
+#endif
+        
         #region ILayoutElement
         public virtual void CalculateLayoutInputHorizontal() {
             if(_refreshedH) return;
@@ -243,12 +250,9 @@ namespace Poke.UI
 #if UNITY_EDITOR
             SetDrivenProperties();
 #endif
-            // Do grow sizing here if parent is not a Layout
+            // Do X grow sizing here if parent is not a Layout
             if(!_parent && _parentRect && m_sizing.x == SizingMode.Grow) {
-                Log("grow horizontal (non-layout)");
-                _rect.anchorMin = _rect.anchorMin.SetX(0);
-                _rect.anchorMax = _rect.anchorMax.SetX(1);
-                _rect.sizeDelta = _rect.sizeDelta.SetX(0);
+                GrowHorizontal(false);
             }
 
             _refreshedH = true;
@@ -258,17 +262,48 @@ namespace Poke.UI
             if(_refreshedV) return;
             
             Log("<color=green>CalculateLayoutInputVertical</color>");
-            // Do grow sizing here if parent is not a Layout
+            // Do Y grow sizing here if parent is not a Layout
             if(!_parent && _parentRect && m_sizing.y == SizingMode.Grow) {
-                Log("grow vertical (non-layout)");
-                _rect.anchorMin = _rect.anchorMin.SetY(0);
-                _rect.anchorMax = _rect.anchorMax.SetY(1);
-                _rect.sizeDelta = _rect.sizeDelta.SetY(0);
+                GrowVertical(false);
             }
 
             _refreshedV = true;
         }
         #endregion
+
+        internal virtual float GrowHorizontal(bool hasParent, float space = 0) {
+            if(!hasParent) {
+                Log("grow horizontal (non-layout)");
+                _rect.anchorMin = _rect.anchorMin.SetX(0);
+                _rect.anchorMax = _rect.anchorMax.SetX(1);
+                _rect.sizeDelta = _rect.sizeDelta.SetX(0);
+            }
+            else {
+                float size = space;
+                if(m_useMaxWidth) size = Mathf.Min(m_maxWidth, size);
+                if(m_useMinWidth) size = Mathf.Max(m_minWidth, size);
+                _rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, size);
+            }
+
+            return _rect.rect.size.x;
+        }
+
+        internal virtual float GrowVertical(bool hasParent, float space = 0) {
+            if(!hasParent) {
+                Log("grow vertical (non-layout)");
+                _rect.anchorMin = _rect.anchorMin.SetY(0);
+                _rect.anchorMax = _rect.anchorMax.SetY(1);
+                _rect.sizeDelta = _rect.sizeDelta.SetY(0);
+            }
+            else {
+                float size = space;
+                if(m_useMaxHeight) size = Mathf.Min(m_maxHeight, size);
+                if(m_useMinHeight) size = Mathf.Max(m_minHeight, size);
+                _rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, size);
+            }
+
+            return _rect.rect.size.y;
+        }
         
         public virtual void SetDirty() {
             if(!CanvasUpdateRegistry.IsRebuildingLayout())
