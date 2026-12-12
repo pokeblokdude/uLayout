@@ -165,6 +165,7 @@ namespace Poke.UI
             public GameObject gameObject;
             public RectTransform rect;
             public LayoutItem li;
+            public ILayoutIgnorer ignorer;
             public Vector2 size;
             public Margins margins;
             public bool ignore;
@@ -389,12 +390,13 @@ namespace Poke.UI
                 c.rect = c.gameObject.GetComponent<RectTransform>();
                 if(c.rect) Log("found rect");
             }
-
-            c.ignore = c.rect == null || !c.gameObject.activeSelf || (c.li && c.li.IgnoreLayout);
+            
+            c.ignore = c.rect == null || !c.gameObject.activeSelf || (c.ignorer != null && c.ignorer.ignoreLayout);
             
 #if UNITY_EDITOR
             // set driven properties for non-LayoutItem children
             if(!c.li && c.rect && !c.ignore) {
+                Log($"setting driven position & anchors for child \"{c.gameObject.name}\"");
                 _tracker.Add(
                     this,
                     c.rect,
@@ -420,12 +422,13 @@ namespace Poke.UI
                 GameObject g = transform.GetChild(i).gameObject;
                 RectTransform rt = g.GetComponent<RectTransform>();
                 LayoutItem li = g.GetComponent<LayoutItem>();
-
+                
                 ChildInfo c = new ChildInfo {
                     index = i,
                     gameObject = g,
                     rect = rt,
                     li = li,
+                    ignorer = li ? li : g.GetComponent<ILayoutIgnorer>(),
                     margins = li ? li.Margins : default,
                     size = rt ? rt.rect.size : Vector2.zero
                 };
@@ -1155,13 +1158,19 @@ namespace Poke.UI
                         if(!c.li || c.ignore || c.li.Sizing.x != SizingMode.Grow)
                             continue;
 
-                        size = leftover * (c.li.flexibleWidth / flexTotal) - c.margins.left - c.margins.right;
-                        size = c.li.GrowHorizontal(true, size);
-
-                        Log($"grew \"{c.li.name}\" x axis ({size}) - margins: {c.margins.left}, {c.margins.right}");
-
-                        c.size.x = size;
-                        _contentSize.x += size + c.margins.left + c.margins.right;
+                        float margins = c.margins.left + c.margins.right;
+                        
+                        size = leftover * (c.li.flexibleWidth / flexTotal);
+                        float actualSize = c.li.GrowHorizontal(true, size - margins);
+                        c.size.x = actualSize;
+                        
+                        float finalWidth = actualSize + margins;
+                        _contentSize.x += finalWidth;
+                        leftover -= finalWidth;
+                        
+                        Log($"grew \"{c.li.name}\" x axis - item size: {actualSize} - outer size: {finalWidth} / {size} ({finalWidth/size * 100}%) - margins: {c.margins.left}, {c.margins.right}");
+                        
+                        flexTotal -= c.li.flexibleWidth;
                     }
                 }
             }
@@ -1262,7 +1271,7 @@ namespace Poke.UI
                         _lines[c.lineIndex] = line;
                     }
                 }
-                // no wrap
+                // single column (no wrap)
                 else {
                     // save total flex sum for size distribution
                     foreach(ChildInfo c in _children) {
@@ -1277,13 +1286,20 @@ namespace Poke.UI
                     foreach(ChildInfo c in _children) {
                         if(!c.li || c.ignore || c.li.Sizing.y != SizingMode.Grow)
                             continue;
+
+                        float margins = c.margins.top + c.margins.bottom;
                         
-                        size = leftover * (c.li.flexibleHeight / flexTotal) - c.margins.top - c.margins.bottom;
-                        size = c.li.GrowVertical(true, size);
+                        size = leftover * (c.li.flexibleHeight / flexTotal);
+                        float actualSize = c.li.GrowVertical(true, size - margins);
+                        c.size.y = actualSize;
+
+                        float finalHeight = actualSize + margins;
+                        _contentSize.y += finalHeight;
+                        leftover -= finalHeight;
                         
-                        Log($"growing \"{c.li.name}\" y axis ({size})");
-                        c.size.y = size;
-                        _contentSize.y += size + c.margins.top + c.margins.bottom;
+                        Log($"grew \"{c.li.name}\" y axis - item size: {actualSize} - outer size: {finalHeight} / {size} ({finalHeight/size * 100}%) - margins: {c.margins.top}, {c.margins.bottom}");
+                        
+                        flexTotal -= c.li.flexibleHeight;
                     }
                 }
             }

@@ -40,25 +40,10 @@ namespace Poke.UI
         [SerializeField] protected float            m_flexHeight = 1;
         [SerializeField] protected Margins          m_margins;
         
-        public float minWidth => m_minWidth;
-        public float minHeight => m_minHeight;
-#if UNITY_6000_6_OR_NEWER
-        public float maxWidth => m_maxWidth;
-        public float maxHeight => m_maxHeight;
-#endif
-        public float flexibleWidth => m_flexWidth; // relative "weight" of this item in the horizontal layout
-        public float flexibleHeight => m_flexHeight; // relative "weight" of this item in the vertical layout
-        [Obsolete("Included for compatibility with built-in layout components. Use LayoutItem.IgnoreLayout instead.")]
-        public bool ignoreLayout => m_ignoreLayout;
-        public float preferredWidth => m_maxWidth;
-        public float preferredHeight => m_maxHeight;
-        public int layoutPriority => _layoutPriority; // useless in uLayout (bc only one UL component per object)
-        
-        private float _preferredWidth, _preferredHeight;
-        private int _layoutPriority;
+        public int layoutPriority => 0; // useless in uLayout (bc only one UL component per object)
         
         #region Properties
-        public bool IgnoreLayout
+        public bool ignoreLayout
         {
             get => m_ignoreLayout;
             set {
@@ -74,6 +59,52 @@ namespace Poke.UI
                 SetDirty();
             }
         }
+        public float minWidth {
+            get => m_minWidth;
+            set {
+                m_minWidth = value;
+                SetDirty();
+            }
+        }
+        public float minHeight {
+            get => m_minHeight;
+            set {
+                m_minHeight = value;
+                SetDirty();
+            }
+        }
+        public float maxWidth {
+            get => m_maxWidth;
+            set {
+                m_maxWidth = value;
+                SetDirty();
+            }
+        }
+        public float maxHeight {
+            get => m_maxHeight;
+            set {
+                m_maxHeight = value;
+                SetDirty();
+            }
+        }
+        public float flexibleWidth { // relative "weight" of this item in the horizontal layout
+            get => m_flexWidth;
+            set {
+                m_flexWidth = value;
+                SetDirty();
+            }
+        }
+        public float flexibleHeight { // relative "weight" of this item in the vertical layout
+            get => m_flexHeight;
+            set {
+                m_flexHeight = value;
+                SetDirty();
+            }
+        }
+
+        public float preferredWidth => m_maxWidth;
+        public float preferredHeight => m_maxHeight;
+        
         public SizeModes Sizing {
             get => m_sizing;
             set {
@@ -236,9 +267,9 @@ namespace Poke.UI
             if(_parent && !m_ignoreLayout) 
                 _trackerProps |= DrivenTransformProperties.AnchoredPosition | DrivenTransformProperties.Anchors;
 
-            if(!_parent && m_sizing.x == SizingMode.Grow)
+            if((!_parent || m_ignoreLayout) && m_sizing.x == SizingMode.Grow)
                 _trackerProps |= DrivenTransformProperties.AnchorMinX | DrivenTransformProperties.AnchorMaxX | DrivenTransformProperties.AnchoredPositionX;
-            if(!_parent && m_sizing.y == SizingMode.Grow)
+            if((!_parent || m_ignoreLayout) && m_sizing.y == SizingMode.Grow)
                 _trackerProps |= DrivenTransformProperties.AnchorMinY | DrivenTransformProperties.AnchorMaxY | DrivenTransformProperties.AnchoredPositionY;
             
             _tracker.Add(this, _rect, _trackerProps);
@@ -254,7 +285,7 @@ namespace Poke.UI
             SetDrivenProperties();
 #endif
             // Do X grow sizing here if parent is not a Layout
-            if(!_parent && _parentRect && m_sizing.x == SizingMode.Grow) {
+            if((!_parent || m_ignoreLayout) && _parentRect && m_sizing.x == SizingMode.Grow) {
                 GrowHorizontal(false);
             }
 
@@ -266,7 +297,7 @@ namespace Poke.UI
             
             Log("<color=green>CalculateLayoutInputVertical</color>");
             // Do Y grow sizing here if parent is not a Layout
-            if(!_parent && _parentRect && m_sizing.y == SizingMode.Grow) {
+            if((!_parent || m_ignoreLayout) && _parentRect && m_sizing.y == SizingMode.Grow) {
                 GrowVertical(false);
             }
 
@@ -280,6 +311,7 @@ namespace Poke.UI
                 _rect.anchorMin = _rect.anchorMin.SetX(0);
                 _rect.anchorMax = _rect.anchorMax.SetX(1);
                 _rect.sizeDelta = _rect.sizeDelta.SetX(0);
+                _rect.anchoredPosition = _rect.anchoredPosition.SetX(0);
             }
             else {
                 float size = space;
@@ -297,6 +329,7 @@ namespace Poke.UI
                 _rect.anchorMin = _rect.anchorMin.SetY(0);
                 _rect.anchorMax = _rect.anchorMax.SetY(1);
                 _rect.sizeDelta = _rect.sizeDelta.SetY(0);
+                _rect.anchoredPosition = _rect.anchoredPosition.SetY(0);
             }
             else {
                 float size = space;

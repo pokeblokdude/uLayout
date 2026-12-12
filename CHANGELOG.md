@@ -1,4 +1,17 @@
-﻿## [2.0.0] - 2026-12-06
+﻿## [2.0.1] - 2026-12-12
+
+### Added
+- Added public setters for all `ILayoutElement` properties in `LayoutItem` (except for `preferredWidth/Height` and `layoutPriority`, since these are unused)
+
+### Changed
+- `LayoutItem.maxWdith/Height` can now be get/set even in Unity versions below 6.6 (though the `ILayoutElement` interface only includes them in 6.6+)
+
+### Fixed
+- Fixed `Layout` not checking `ILayoutIgnorer.ignoreLayout` property (`LayoutItem` now only uses the interface property instead of its own public prop)
+- Fixed grow sizing not working for a `LayoutItem` that has a `Layout` parent and `ignoreLayout = true`
+- Fixed remaining space not being redistributed to other grow children when a grow item doesn't fill its available space due to maxWidth/Height
+
+## [2.0.0] - 2026-12-06
 
 uLayout is now in a state that I consider to be mostly feature-complete, with no major outstanding bugs (that I know of). I'll be taking a break from updates for the forseeable future, though I'm happy to keep fielding pull requests if anyone wants to add a new feature, or finds/fixes a bug!
 
