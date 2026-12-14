@@ -797,7 +797,7 @@ namespace Poke.UI
                             }
                             break;
                         case Alignment.Center:
-                            offset = -contentWidth / 2 + startOffset;
+                            offset = m_padding.left/2 - m_padding.right/2 - contentWidth/2 + startOffset;
                             for(int i = childStartIdx; i <= childEndIdx; i++) {
                                 ChildInfo c = _children[i];
                                 // skip disabled/ignore items
@@ -855,7 +855,7 @@ namespace Poke.UI
                             }
                             break;
                         case Alignment.Center:
-                            offset = contentHeight / 2 - startOffset;
+                            offset = m_padding.bottom/2 - m_padding.top/2 + contentHeight/2 - startOffset;
                             
                             for(int i = childStartIdx; i <= childEndIdx; i++) {
                                 ChildInfo c = _children[i];

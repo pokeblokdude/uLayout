@@ -1,4 +1,9 @@
-﻿## [2.0.1] - 2026-12-12
+﻿## [2.0.2] - 2026-12-13
+
+### Fixed
+- Fixed `Layout` 'Align Content' set to 'Center' resulting in incorrect cross-axis positions with uneven padding along the corresponding axes
+
+## [2.0.1] - 2026-12-12
 
 ### Added
 - Added public setters for all `ILayoutElement` properties in `LayoutItem` (except for `preferredWidth/Height` and `layoutPriority`, since these are unused)
