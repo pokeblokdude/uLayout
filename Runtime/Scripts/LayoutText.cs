@@ -11,116 +11,79 @@
     The above copyright notice and this permission notice shall be included in all
     copies or substantial portions of the Software.
 */
-using System;
 using UnityEngine;
-using TMPro;
 using UnityEngine.UI;
+using TMPro;
 
 namespace Poke.UI
 {
-    [RequireComponent(typeof(TMP_Text))]
-    public class LayoutText : LayoutItem
+    [RequireComponent(typeof(TextMeshProUGUI))]
+    // Inheriting from ILayoutSelfController is a workaround to receive layout events even when
+    // there is no Layout parent. The alternative would be some sort of special deferred call
+    // from TextDirty(), but this way is cleaner imo
+    public class LayoutText : LayoutItem, ILayoutSelfController
     {
-        private TMP_Text _text;
-        private Vector2 _preferredSize;
-        private float _fontSize;
-        private string _str;
-        private bool _textChanged;
-        
+        private TextMeshProUGUI _text;
+
+        protected override bool FitOwnContent => true;
+        protected override string LogPrefix => "LT";
+
         protected override void Awake() {
             base.Awake();
-            _text = GetComponent<TMP_Text>();
+            _text = GetComponent<TextMeshProUGUI>();
         }
 
         protected override void OnEnable() {
-            base.OnEnable();
-            Log("enable");
-            
-            _str = _text.text;
-            _fontSize = _text.fontSize;
+            _text.RegisterDirtyLayoutCallback(TextDirty);
             _text.ForceMeshUpdate(true, true);
-
-            _preferredSize = _text.GetPreferredValues();
-        }
-
-        public override void Update() {
-            base.Update();
             
-            _text.textWrappingMode = m_sizing.x != SizingMode.FitContent ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+            if(m_sizing.x == SizingMode.FitContent) FitTextHorizontal();
+            if(m_sizing.y == SizingMode.FitContent) FitTextVertical();
+            
+            base.OnEnable();
+        }
 
-            if(String.CompareOrdinal(_str, _text.text) != 0) {
-                _str = _text.text;
+        protected override void OnDisable() {
+            _text.UnregisterDirtyLayoutCallback(TextDirty);
+            base.OnDisable();
+        }
+
+        private void TextDirty() {
+            if(!CanvasUpdateRegistry.IsRebuildingLayout()) {
+                Log("<color=cyan>text changed</color>");
                 SetDirty();
-                _textChanged = true;
-            }
-
-            if(!Mathf.Approximately(_text.fontSize, _fontSize)) {
-                _fontSize = _text.fontSize;
-                SetDirty();
-            }
-
-            if(_dirty) {
-                Log("Marking for rebuild");
-                if(_parent)
-                    LayoutRebuilder.MarkLayoutForRebuild(_rect);
-                else {
-                    CalculateLayoutInputHorizontal();
-                    CalculateLayoutInputVertical();
-                }
             }
         }
 
-        protected override void SetDrivenProperties() {
-            if(m_sizing.x == SizingMode.FitContent || m_sizing.x == SizingMode.Grow)
-                _trackerProps |= DrivenTransformProperties.SizeDeltaX;
-            if(m_sizing.y == SizingMode.FitContent || m_sizing.y == SizingMode.Grow)
-                _trackerProps |= DrivenTransformProperties.SizeDeltaY;
-
-            if(_parent && !m_ignoreLayout) {
-                _trackerProps |= DrivenTransformProperties.AnchoredPosition | DrivenTransformProperties.Anchors;
-            }
+        private void FitTextHorizontal() {
+            _text.textWrappingMode = m_useMaxWidth ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+                
+            float size = _text.GetPreferredValues().x;
+            if(m_useMaxWidth) size = Mathf.Min(m_maxWidth, size);
+            if(m_useMinWidth) size = Mathf.Max(m_minWidth, size);
+            Log($"fit text horizontal: {size}");
+            _rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, size);
         }
 
-        private void Log(object msg) {
-            if(m_log) Debug.Log($"[{_frame}] [LT:{gameObject.name}]: {msg}");
+        private void FitTextVertical() {
+            float size = _text.GetPreferredValues().y;
+            if(m_useMaxHeight) size = Mathf.Min(m_maxHeight, size);
+            if(m_useMinHeight) size = Mathf.Max(m_minHeight, size);
+            Log($"fit text vertical: {size}");
+            _rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, size);
         }
-
+        
         public override void CalculateLayoutInputHorizontal() {
-
-            if(_dirty) {
-                Log("CalculateLayoutInputHorizontal");
-                _text.ForceMeshUpdate(true, _textChanged);
-                _preferredSize = _text.GetPreferredValues();
-
-                if(m_sizing.x == SizingMode.FitContent) {
-                    Log($"fitting x ({_preferredSize.x})");
-                    _rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, _preferredSize.x);
-                }
-            }
+            base.CalculateLayoutInputHorizontal();
+            if(m_sizing.x == SizingMode.FitContent) FitTextHorizontal();
         }
 
         public override void CalculateLayoutInputVertical() {
-            if(_dirty) {
-                Log("CalculateLayoutInputVertical");
-                
-                if(m_sizing.y == SizingMode.FitContent) {
-                    Log($"fitting y ({_preferredSize.y})");
-                    _rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, _preferredSize.y);
-                }
-            }
-
-            _dirty = false;
-            _textChanged = false;
+            base.CalculateLayoutInputVertical();
+            if(m_sizing.y == SizingMode.FitContent) FitTextVertical();
         }
 
-        public void HandleGrowSizingX() {
-            if(m_sizing.y == SizingMode.FitContent) {
-                _text.ForceMeshUpdate();
-                _preferredSize = _text.GetPreferredValues();
-                Log($"resizing y based on x growth ({_preferredSize.y})");
-            
-                _rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, _preferredSize.y);
-            }
-        }
+        public void SetLayoutHorizontal() { }
+        public void SetLayoutVertical() { }
     }
 }

@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright (c) 2026 Alex Howe
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -11,10 +11,13 @@
     The above copyright notice and this permission notice shall be included in all
     copies or substantial portions of the Software.
 */
-using UnityEditor;
-using UnityEngine;
 
-namespace Poke.UI
+using UnityEditor;
+using UnityEditor.UIElements;
+using UnityEngine.UIElements;
+using Object = UnityEngine.Object;
+
+namespace Poke.UI.Editor
 {
     [
         CustomEditor(typeof(Layout)),
@@ -22,14 +25,18 @@ namespace Poke.UI
     ]
     public class Layout_Editor : LayoutItem_Editor
     {
+        public VisualTreeAsset layout;
+        
         private Layout _layout;
         private SerializedProperty _padding;
         private SerializedProperty _direction;
         private SerializedProperty _justifyContent;
         private SerializedProperty _alignContent;
         private SerializedProperty _innerSpacing;
-        private SerializedProperty _ignoreChildScale;
-        
+        private SerializedProperty _wrap;
+        private SerializedProperty _lineSpacing;
+        private SerializedProperty _alignItems;
+
         protected override void OnEnable() {
             base.OnEnable();
             _layout = target as Layout;
@@ -39,9 +46,58 @@ namespace Poke.UI
             _justifyContent = serializedObject.FindProperty("m_justifyContent");
             _alignContent = serializedObject.FindProperty("m_alignContent");
             _innerSpacing = serializedObject.FindProperty("m_innerSpacing");
-            _ignoreChildScale = serializedObject.FindProperty("m_ignoreChildScale");
+            _wrap = serializedObject.FindProperty("m_wrap");
+            _lineSpacing = serializedObject.FindProperty("m_lineSpacing");
+            _alignItems = serializedObject.FindProperty("m_alignItems");
+        }
+        
+#if UNITY_6000_0_OR_NEWER
+        public override VisualElement CreateInspectorGUI() {
+            VisualElement root = base.CreateInspectorGUI();
+            root.Add(layout.CloneTree());
+            
+            root.Bind(serializedObject);
+            root.TrackSerializedObjectValue(serializedObject, OnObjectChanged);
+            
+            root.Q<PropertyField>("PaddingField").BindProperty(_padding);
+            root.Q<EnumField>("DirectionField").BindProperty(_direction);
+            root.Q<EnumField>("JustifyField").BindProperty(_justifyContent);
+            root.Q<EnumField>("AlignField").BindProperty(_alignContent);
+
+            FloatField innerSpacing = root.Q<FloatField>("InnerSpacingField");
+            innerSpacing.BindProperty(_innerSpacing);
+            innerSpacing.SetEnabled((Layout.Justification)_justifyContent.enumValueIndex != Layout.Justification.SpaceBetween);
+            innerSpacing.TrackPropertyValue(_justifyContent, prop => {
+                innerSpacing.SetEnabled((Layout.Justification)prop.enumValueIndex != Layout.Justification.SpaceBetween);
+            });
+            
+            root.Q<Toggle>("WrapField").BindProperty(_wrap);
+
+            FloatField lineSpacing = root.Q<FloatField>("LineSpacingField");
+            lineSpacing.BindProperty(_lineSpacing);
+            lineSpacing.SetEnabled(_wrap.boolValue);
+            lineSpacing.TrackPropertyValue(_wrap, prop => lineSpacing.SetEnabled(prop.boolValue));
+
+            root.Q<EnumField>("AlignItemsField").BindProperty(_alignItems);
+            
+            Label info = root.Q<Label>("InfoLabel");
+            info.text = $"Tracking {_layout.ChildCount} layout elements.\nHorizontal Grow: {_layout.GrowChildCount.x}, Vertical Grow: {_layout.GrowChildCount.y}";
+            info.TrackSerializedObjectValue(serializedObject, obj => {
+                Layout l = obj.targetObject as Layout;
+                info.text = $"Tracking {l.ChildCount} layout elements.\nHorizontal Grow: {l.GrowChildCount.x}, Vertical Grow: {l.GrowChildCount.y}";
+            });
+            
+            return root;
         }
 
+        private void OnObjectChanged(SerializedObject obj) {
+            if(EditorUtility.IsDirty(obj.targetObject)) {
+                foreach(Object layout in obj.targetObjects) {
+                    (layout as Layout).SetDirty();
+                }
+            }
+        }
+#else
         public override void OnInspectorGUI() {
             base.OnInspectorGUI();
 
@@ -58,14 +114,23 @@ namespace Poke.UI
             }
             EditorGUILayout.PropertyField(_innerSpacing);
             GUI.enabled = true;
-            
+
             EditorGUILayout.PropertyField(_ignoreChildScale);
+            
+            EditorGUILayout.PropertyField(_wrap);
+            if(_wrap.boolValue) {
+                EditorGUILayout.PropertyField(_lineSpacing);
+            }
+
+            EditorGUILayout.PropertyField(_alignItems);
 
             if(serializedObject.hasModifiedProperties) {
-                _layout.SetDirty();
                 serializedObject.ApplyModifiedProperties();
+                foreach (var obj in serializedObject.targetObjects) {
+                    (obj as Layout).SetDirty();
+                }
             }
-            
+
             EditorGUILayout.Space();
             EditorGUILayout.HelpBox(
                 $"Tracking {_layout.ChildCount} layout elements.\nHorizontal Grow: {_layout.GrowChildCount.x}, Vertical Grow: {_layout.GrowChildCount.y}",
@@ -76,5 +141,6 @@ namespace Poke.UI
                 EditorApplication.QueuePlayerLoopUpdate();
             }
         }
+#endif
     }
 }

@@ -51,7 +51,7 @@ namespace Poke.UI
         }
     }
     
-    [System.Serializable]
+    [Serializable]
     public struct Margins : IEquatable<Margins>
     {
         public float top, bottom, left, right;
@@ -63,9 +63,21 @@ namespace Poke.UI
         public override bool Equals(object obj) {
             return obj is Margins other && Equals(other);
         }
+        
+        public static bool operator ==(Margins left, Margins right) {
+            return left.Equals(right);
+        }
+        
+        public static bool operator !=(Margins left, Margins right) {
+            return !left.Equals(right);
+        }
 
         public override int GetHashCode() {
             return HashCode.Combine(top, bottom, left, right);
+        }
+
+        public override string ToString() {
+            return $"({top}, {bottom}, {left}, {right})";
         }
     }
     
